@@ -1,15 +1,10 @@
 # enforcement-machine
 
-To install dependencies:
+환경을 구축하여, 사용자가 설정한 규칙에 따라 점수를 최대로 얻는 방법을 찾는 모델입니다.
 
-```bash
-bun install
-```
+모델에는 기본적으로 모델이 수행할 수 있는 행동의 목록과, 모델이 관찰할 수 있는 환경의 상태가 포함됩니다.
+모델은 행동을 선택하여 환경에 적용하고, 그 결과로 보상을 받습니다.
+모델의 목표는 보상을 최대화하는 행동을 선택하는 것입니다.
+모델은 보상을 최대화하기 위하여 행동을 시뮬레이션할 수 있습니다.
 
-To run:
-
-```bash
-bun run index.ts
-```
-
-This project was created using `bun init` in bun v1.3.10. [Bun](https://bun.com) is a fast all-in-one JavaScript runtime.
+사용자는 모델이 시뮬레이션할 수 있는 행동과 환경, 행동에 대한 보상 규칙을 설정할 수 있습니다.
