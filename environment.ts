@@ -49,38 +49,74 @@ export type Prediction = {
   reward: number;
 };
 
+export let runs = 0;
+
+export function resetRuns() {
+  runs = 0;
+}
+
 export class Model<S> {
-  public discountRate = 1.0;
+  public discountRate = 0.9;
+  public futureRewardMultiplier = 1.0; // 1.0 for cooperative/MDP, -1.0 for zero-sum
+  private static cache = new Map<string, Prediction[]>();
 
   constructor(public environment: Environment<S>) {}
 
   predict(depth: number, topN?: number): Prediction[] {
+    runs++;
+
     if (this.environment.isTerminal()) return [];
+
+    const stateKey = JSON.stringify({
+      state: this.environment.state,
+      depth,
+      topN,
+      multiplier: this.futureRewardMultiplier
+    });
+
+    if (Model.cache.has(stateKey)) {
+      return Model.cache.get(stateKey)!;
+    }
 
     const actions = this.environment.getPossibleActions();
 
     if (topN === undefined) topN = actions.length;
 
+    let result: Prediction[];
+
     if (depth === 0) {
-      return actions
+      result = actions
         .map(action => ({ action, reward: this.environment.getReward(action) }))
         .sort((a, b) => b.reward - a.reward)
         .slice(0, topN);
+    } else {
+      result = actions.map(action => {
+        const immediateReward = this.environment.getReward(action);
+        const nextEnv = this.environment.next(action);
+        const subModel = new Model(nextEnv);
+        subModel.futureRewardMultiplier = this.futureRewardMultiplier;
+        
+        const subPredictions = subModel.predict(depth - 1, topN);
+        const futureReward = subPredictions.length > 0 
+          ? Math.max(...subPredictions.map(p => p.reward)) * this.futureRewardMultiplier
+          : 0;
+        
+        const reward = (immediateReward + futureReward * this.discountRate) / (1 + this.discountRate);
+        return { action, reward };
+      });
+
+      result = result.sort((a, b) => b.reward - a.reward).slice(0, topN);
     }
 
-    const predictions: Prediction[] = actions.map(action => {
-      const immediateReward = this.environment.getReward(action);
-      const nextEnv = this.environment.next(action);
-      const subModel = new Model(nextEnv);
-      const futureReward = subModel.predict(depth - 1, topN).reduce((sum, p) => sum + p.reward, 0) / topN; // 다음 스텝 평균 반영
-      const reward = (immediateReward + futureReward * this.discountRate) / (1 + this.discountRate); // 현재 보상과 미래 보상의 가중 평균
-      return { action, reward };
-    });
-
-    return predictions.sort((a, b) => b.reward - a.reward).slice(0, topN);
+    Model.cache.set(stateKey, result);
+    return result;
   }
 
   perform(action: Action): void {
     this.environment = this.environment.next(action);
+  }
+
+  static clearCache() {
+    this.cache.clear();
   }
 }
